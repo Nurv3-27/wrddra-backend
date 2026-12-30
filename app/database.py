@@ -62,8 +62,12 @@ def upsert_articles(articles: list[dict]) -> int:
     return len(rows)
 
 
-def get_articles(country: str | None = None, target_lang: str | None = None) -> list[dict]:
-    sql = "SELECT *, updated_at FROM articles WHERE 1=1"
+def get_articles(
+    country: str | None = None,
+    target_lang: str | None = None,
+    q: str | None = None,
+) -> list[dict]:
+    sql = "SELECT * FROM articles WHERE 1=1"
     args: list = []
     if country:
         sql += " AND LOWER(country) = LOWER(?)"
@@ -71,10 +75,30 @@ def get_articles(country: str | None = None, target_lang: str | None = None) -> 
     if target_lang:
         sql += " AND LOWER(target_language) = LOWER(?)"
         args.append(target_lang)
+    if q and q.strip():
+        pattern = f"%{q.strip().lower()}%"
+        sql += (
+            " AND (LOWER(original_title) LIKE ?"
+            " OR LOWER(translated_title) LIKE ?"
+            " OR LOWER(summary) LIKE ?)"
+        )
+        args.extend([pattern, pattern, pattern])
     sql += " ORDER BY published_at DESC"
     conn = get_connection()
     try:
         return [dict(r) for r in conn.execute(sql, args).fetchall()]
+    finally:
+        conn.close()
+
+
+def get_article_by_id(article_id: str) -> dict | None:
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT * FROM articles WHERE id = ?",
+            (article_id,),
+        ).fetchone()
+        return dict(row) if row else None
     finally:
         conn.close()
 

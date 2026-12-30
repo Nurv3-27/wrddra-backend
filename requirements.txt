@@ -5,3 +5,4 @@ httpx
 qiskit
 qiskit-addon-opt-mapper
 scipy
+pytest

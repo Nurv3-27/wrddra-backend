@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 import qiskit
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import database
@@ -37,9 +37,10 @@ def health():
 def feed(
     country: str | None = None,
     lang: str | None = None,
+    q: str | None = None,
     mode: Literal["standard", "qaoa"] = "standard",
 ):
-    rows = database.get_articles(country=country, target_lang=lang)
+    rows = database.get_articles(country=country, target_lang=lang, q=q)
     if mode == "qaoa":  # placeholder: real QAOA ranking comes later
         rows.sort(key=lambda r: r["qaoa_score"], reverse=True)
     status = database.get_sync_status()
@@ -48,6 +49,14 @@ def feed(
         articles=[Article(**r) for r in rows],
         sync=SyncMeta(total_articles=status["total"], last_updated_at=status["last_updated"]),
     )
+
+
+@app.get("/api/articles/{article_id}", response_model=Article, response_model_by_alias=True)
+def get_article(article_id: str):
+    row = database.get_article_by_id(article_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Article '{article_id}' not found")
+    return Article(**row)
 
 
 @app.post("/api/sync/seed", response_model=SeedResponse, response_model_by_alias=True)
